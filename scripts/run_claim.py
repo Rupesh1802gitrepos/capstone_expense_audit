@@ -160,6 +160,9 @@ def print_audit(out: dict) -> None:
                   f"reimbursable Rs {r['reimbursable']:,.2f} | limit: {r['limit'] or '-'}")
     for d in out.get("duplicates") or []:
         print(f"{d['bill']}: duplicate check = {d['status']}")
+    for sk in out.get("skipped_bills") or []:
+        print(f"{sk['bill']}: SKIPPED, already processed in claim {sk['seen_in_claim']} as '{sk['seen_as']}' "
+              f"(decision: {sk['status']}); no OCR / AI calls")
     s = out.get("policy_summary") or {}
     if s:
         print(f"Policy: compliant={s['compliant']}  bills Rs {s['bills_total']:,.2f}  "

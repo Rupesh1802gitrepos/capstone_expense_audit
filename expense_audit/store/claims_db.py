@@ -115,6 +115,17 @@ class ClaimsStore:
             rows = c.execute("SELECT * FROM bills WHERE claim_id IS NOT ? ORDER BY id", (claim_id,)).fetchall()
         return [dict(r) for r in rows]
 
+    def find_file(self, sha: str, exclude_claim: Optional[str] = None) -> Optional[dict[str, Any]]:
+        """Earliest successfully read bill with this exact file hash in another claim, with that claim's
+        decision (if any)."""
+        with self._conn() as c:
+            r = c.execute(
+                "SELECT b.*, d.status AS decision_status, d.amount AS decision_amount FROM bills b "
+                "LEFT JOIN decisions d ON d.claim_id = b.claim_id "
+                "WHERE b.file_sha256 = ? AND b.claim_id IS NOT ? AND b.total_amount IS NOT NULL "
+                "ORDER BY b.id LIMIT 1", (sha, exclude_claim)).fetchone()
+        return dict(r) if r else None
+
     def category_total(self, employee_id: Optional[str], category: str, start: date, end: date,
                        exclude_claim: Optional[str] = None) -> float:
         """Amount already claimed by this employee in [start, end] for a policy category (earlier claims)."""

@@ -76,6 +76,9 @@ def summary_box(state: dict[str, Any]) -> None:
 
 
 def bills_tab(state: dict[str, Any]) -> None:
+    for sk in state.get("skipped_bills") or []:
+        st.warning(f"⏭️ {sk['bill']}: already processed in claim {sk['seen_in_claim']} as '{sk['seen_as']}' "
+                   f"(decision: {sk['status']}); not read again, no AI calls.")
     bills = state.get("bills") or []
     for i, rec in enumerate(state.get("receipts") or []):
         d = rec.get("data") or {}

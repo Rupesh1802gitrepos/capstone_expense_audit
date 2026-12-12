@@ -42,6 +42,7 @@ class Settings:
     claims_db_path: str = "data/claims.db"
     duplicate_image_max_distance: int = 10  # bits (of 256) between image hashes to call two bills "same picture"
     duplicate_save: bool = True             # store checked bills in SQLite for future claims
+    skip_known_bills: bool = True           # exact same file seen before -> no OCR / LLM calls for it
     # ---- 3b. Policy agent ----
     policy_pdf: str = "Expense_Reimbursement_Policy.pdf"
     faiss_index_dir: str = "faiss_index"
@@ -76,6 +77,7 @@ def get_settings() -> Settings:
         claims_db_path=os.getenv("CLAIMS_DB_PATH", "data/claims.db").strip() or "data/claims.db",
         duplicate_image_max_distance=int(os.getenv("DUPLICATE_IMAGE_MAX_DISTANCE", "10")),
         duplicate_save=_bool(os.getenv("DUPLICATE_SAVE", "true")),
+        skip_known_bills=_bool(os.getenv("SKIP_KNOWN_BILLS", "true")),
         policy_pdf=os.getenv("POLICY_PDF", "Expense_Reimbursement_Policy.pdf").strip() or "Expense_Reimbursement_Policy.pdf",
         faiss_index_dir=os.getenv("FAISS_INDEX_DIR", "faiss_index").strip() or "faiss_index",
         embeddings_provider=os.getenv("EMBEDDINGS_PROVIDER", "fastembed").strip().lower() or "fastembed",

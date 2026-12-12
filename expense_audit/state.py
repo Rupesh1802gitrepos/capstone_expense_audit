@@ -31,6 +31,9 @@ class ClaimState(TypedDict, total=False):
     claim_form: dict[str, Any]      # see expense_audit/claim_form.py (grade, base city, trip dates, purpose ...)
     bills: list[BillInput]
 
+    # ---- 0. Precheck (file hash, no LLM) ----
+    skipped_bills: list[dict[str, Any]]  # bills already processed in an earlier claim: not sent to OCR / LLM
+
     # ---- 1. OCR agent ----
     receipts: list[dict[str, Any]]  # one entry per bill: {"bill", "ok", "data", "attempts", "error"}
     ocr_confidence: Optional[float] # lowest confidence across bills

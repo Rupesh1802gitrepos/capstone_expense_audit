@@ -24,6 +24,8 @@ from expense_audit.store.claims_db import ClaimsStore
 
 # Shown in the UI while the graph runs
 NODE_LABELS = {
+    "precheck": "0. Precheck: already-processed files (no AI)",
+    "already_processed": "All bills seen before: skipped OCR and AI",
     "ocr": "1. OCR agent: reading bills",
     "validation": "2. Validation agent: maths, GST, dates",
     "duplicate": "3a. Duplicate agent: earlier claims",
@@ -68,6 +70,13 @@ class ClaimService:
         cfg = thread_config(claim_id)
         self.graph.invoke(Command(resume=answer), cfg)
         return self.state(claim_id)
+
+    def known_files(self, files: list[tuple[str, bytes]], claim_id: Optional[str] = None) -> list[dict[str, Any]]:
+        """Which uploads were already processed (exact same file). Used to warn at upload time."""
+        from expense_audit.agents.precheck import find_known
+
+        _, skipped = find_known([{"content": b, "filename": n} for n, b in files], self.store, claim_id)
+        return skipped
 
     # ---------------------------------------------------------------- read
     def state(self, claim_id: str) -> dict[str, Any]:

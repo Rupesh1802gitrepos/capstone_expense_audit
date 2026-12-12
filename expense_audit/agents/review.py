@@ -54,6 +54,7 @@ def review_payload(state: ClaimState) -> dict[str, Any]:
             "employee_name": state.get("employee_name"), "bills_total": bills_total,
             "suggested_amount": reimb, "summary": state.get("claim_summary"),
             "why_review": state.get("route_reasons"), "flags": state.get("flags"),
+            "skipped_bills": state.get("skipped_bills") or [],
             "options": ["approve", "approve_partial", "reject"]}
 
 
@@ -107,6 +108,11 @@ def build_report(state: ClaimState) -> dict[str, Any]:
                       data.get("invoice_number"), "date": data.get("invoice_date"), "total": data.get("total_amount"),
                       "category": p.get("category"), "reimbursable": p.get("reimbursable"),
                       "duplicate_check": dup.get(r.get("bill"))})
+    for sk in state.get("skipped_bills") or []:
+        bills.append({"bill": sk["bill"], "vendor": sk.get("vendor_name"), "invoice_number": sk.get("invoice_number"),
+                      "date": sk.get("invoice_date"), "total": sk.get("total_amount"), "category": None,
+                      "reimbursable": 0.0, "duplicate_check": f"already processed in claim {sk['seen_in_claim']} "
+                                                              f"({sk['status']}), not re-read"})
     bills_total, reimb = _totals(state)
     who = state.get("employee_name") or state.get("employee_id") or "employee"
     status = d.get("status", "pending")

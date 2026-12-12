@@ -5,10 +5,15 @@ Pipeline: Streamlit upload -> **1. OCR agent** -> 2. Validation -> 3. Duplicate 
 Pura pipeline + Streamlit UI ban gaya hai:
 
 ```
-START -> ocr -> validation -> +-> duplicate -+-> summary -> router --+-> auto_approve --+-> report -> END
-                              +-> policy ----+                       +-> human_review --+
-                                                                         (interrupt)
+START -> precheck -+-> ocr -> validation -> +-> duplicate -+-> summary -> router -+-> auto_approve -+-> report -> END
+                   |                        +-> policy ----+                     +-> human_review -+
+                   +-> already_processed (every bill seen before: 0 LLM calls) ---------^ (interrupt)
 ```
+- **precheck** (`agents/precheck.py`, no LLM): har bill ka SHA-256 file hash `data/claims.db` mein dekha jata hai.
+  Bilkul same file pehle process ho chuki hai to OCR / policy judge / summary LLM call **nahi** hoti; HIGH flag (3.4)
+  aata hai ki kis claim mein aur kya decision tha. File mein kuch bhi badla (ek digit bhi) to hash alag, poora pipeline
+  chalega aur Duplicate agent tampering pakdega. Sab bills purane hon to claim seedha human review mein (0 LLM calls).
+  `SKIP_KNOWN_BILLS=false` se band.
 - Duplicate aur Policy parallel chalte hain; dono `flags` mein add karte hain (additive reducer). Summary dono ka wait karta hai.
 - **Router** agent nahi hai, plain Python hai (`agents/router.py`): `router` node `route` likhta hai, phir
   `add_conditional_edges` auto_approve ya human_review chunta hai.
@@ -58,6 +63,7 @@ tests/test_duplicate_agent.py   # offline tests (in-memory SQLite, receipts draw
 tests/test_policy_agent.py      # offline tests (hash embeddings, fake LLM judge)
 tests/test_graph.py             # whole pipeline, duplicate || policy in parallel
 tests/test_summary_router.py    # summary, router, interrupt + resume, report, CLI
+tests/test_precheck.py          # same file again -> zero OCR/LLM calls; changed file -> full pipeline
 tests/test_streamlit_app.py     # ClaimService + Streamlit pages render / reviewer click (AppTest, no browser)
 ```
 

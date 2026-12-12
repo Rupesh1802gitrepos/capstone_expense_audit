@@ -27,7 +27,7 @@ def test_service_flagged_claim_review_flow(tmp_path):
     claim = {"claim_id": "S1", "employee_id": "E1", "claim_form": {"claim_date": "2026-12-01"},
              "bills": [{"content": png("RUBY"), "filename": "2.png"}]}
     nodes = [n for n, _ in svc.submit(claim)]
-    assert nodes[:2] == ["ocr", "validation"] and {"duplicate", "policy"} <= set(nodes)
+    assert nodes[:3] == ["precheck", "ocr", "validation"] and {"duplicate", "policy"} <= set(nodes)
     assert nodes[-1] == "__interrupt__" and "summary" in nodes and "router" in nodes
     assert svc.is_waiting("S1")
     pend = svc.pending_reviews()

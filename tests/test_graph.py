@@ -49,10 +49,21 @@ def test_pipeline_runs_duplicate_and_policy_in_parallel():
     assert first["policy_summary"]["reimbursable_total"] == 0
     assert first["validations"][0]["checked"]
 
-    second = run("C2")  # same bill submitted again
-    dup = [f for f in second["flags"] if f["source"] == "duplicate"]
+    second = run("C2")  # exact same file again: precheck stops it before OCR, no LLM call at all
+    assert "receipts" not in second and second["route"] == "human_review"
+    pre = [f for f in second["flags"] if f["source"] == "precheck"]
+    assert pre and pre[0]["severity"] == "high" and "already processed in claim C1" in pre[0]["message"]
+    assert second["skipped_bills"][0]["seen_in_claim"] == "C1"
+
+
+def test_same_file_without_precheck_is_caught_by_duplicate_agent(monkeypatch):
+    monkeypatch.setenv("SKIP_KNOWN_BILLS", "false")
+    store = ClaimsStore(":memory:")
+    claim = {"bills": [{"content": png(), "filename": "2.png"}], "employee_id": "E1",
+             "claim_form": {"claim_date": "2026-12-01"}}
+    outs = [build_graph(llm=FakeVisionLLM([OCR_SAREE]), store=store, save_bills=True, use_policy_llm=False)
+            .invoke({"claim_id": cid, **claim}) for cid in ("C1", "C2")]
+    dup = [f for f in outs[1]["flags"] if f["source"] == "duplicate"]
     assert dup and dup[0]["severity"] == "high" and "Exact same file" in dup[0]["message"]
     # flags from all parallel branches are kept (additive reducer), none overwritten
-    assert {"duplicate", "policy"} <= {f["source"] for f in second["flags"]}
-    assert len([f for f in second["flags"] if f["source"] == "policy"]) == \
-        len([f for f in first["flags"] if f["source"] == "policy"])
+    assert {"duplicate", "policy"} <= {f["source"] for f in outs[1]["flags"]}

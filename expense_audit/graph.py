@@ -1,8 +1,11 @@
 """The claim pipeline graph:
 
-    START -> ocr -> validation -> +-> duplicate -+-> summary -> router --+-> auto_approve --+-> report -> END
-                                  +-> policy ----+                       +-> human_review --+
-                                                                              (interrupt)
+    START -> precheck -+-> ocr -> validation -> +-> duplicate -+-> summary -> router -+-> auto_approve -+-> report -> END
+                       |                        +-> policy ----+                     +-> human_review -+
+                       |                                                                   ^ (interrupt)
+                       +-> already_processed (every bill seen before: 0 LLM calls) --------+
+
+- precheck (agents/precheck.py): exact same file already processed -> not sent to OCR / LLM again.
 
 - Duplicate and Policy run in parallel; both append to `flags` (additive reducer in state.py).
 - summary waits for BOTH (join edge ["duplicate", "policy"] -> "summary").
@@ -18,6 +21,7 @@ from langgraph.graph import END, START, StateGraph
 from expense_audit.agents.duplicate_agent import make_duplicate_node
 from expense_audit.agents.ocr_agent import make_ocr_node
 from expense_audit.agents.policy_agent import make_policy_node
+from expense_audit.agents.precheck import already_processed_node, make_precheck_node, route_after_precheck
 from expense_audit.agents.review import auto_approve_node, human_review_node, make_report_node
 from expense_audit.agents.router import route_after_router, router_node
 from expense_audit.agents.summary_agent import make_summary_node
@@ -32,6 +36,8 @@ def build_graph(llm=None, today=None, *, store=None, save_bills=None, policy_llm
     save_bills: store bills for future duplicate checks. policy_llm / policy_index / use_policy_llm: policy judge.
     summary_llm / use_summary_llm: summary writer. checkpointer: needed to pause/resume at human_review."""
     g = StateGraph(ClaimState)
+    g.add_node("precheck", make_precheck_node(store=store))
+    g.add_node("already_processed", already_processed_node)
     g.add_node("ocr", make_ocr_node(llm))
     g.add_node("validation", make_validation_node(today=today))
     g.add_node("duplicate", make_duplicate_node(store=store, save=save_bills))
@@ -42,7 +48,9 @@ def build_graph(llm=None, today=None, *, store=None, save_bills=None, policy_llm
     g.add_node("human_review", human_review_node)
     g.add_node("report", make_report_node(store=store, reports_dir=reports_dir))
 
-    g.add_edge(START, "ocr")
+    g.add_edge(START, "precheck")
+    g.add_conditional_edges("precheck", route_after_precheck, {"ocr": "ocr", "already_processed": "already_processed"})
+    g.add_edge("already_processed", "human_review")
     g.add_edge("ocr", "validation")
     g.add_edge("validation", "duplicate")          # fan-out: both run in parallel
     g.add_edge("validation", "policy")

@@ -42,6 +42,9 @@ def _node_note(node: str, u: dict) -> str:
         if node == "summary" and u.get("claim_summary"):
             extra = f" · risk {u['claim_summary']['risk_score']}/100"
         return f"{len(f)} flag(s), {hi} high{extra}"
+    if node == "precheck":
+        n = len(u.get("skipped_bills") or [])
+        return f"{n} bill(s) already processed, skipped (no AI calls)" if n else "all bills are new"
     if node == "router":
         return f"→ {u.get('route')}"
     return ""
@@ -52,6 +55,20 @@ def submit_page() -> None:
     st.title("🧾 Submit an expense claim")
     st.caption("OCR → Validation → Duplicate ∥ Policy (RAG) → Summary → Router → auto-approve or human review")
     s = get_settings()
+    files = st.file_uploader("Bills (JPG, PNG, WEBP, PDF)", type=["jpg", "jpeg", "png", "webp", "pdf"],
+                             accept_multiple_files=True)
+    if files:
+        try:
+            known = service().known_files([(f.name, f.getvalue()) for f in files])
+        except Exception:  # noqa: BLE001
+            known = []
+        for k in known:
+            if k["status"] == "same claim":
+                st.warning(f"⚠️ **{k['bill']}** is the same file as **{k['seen_as']}** in this upload; it will be read once.")
+            else:
+                st.warning(f"⚠️ **{k['bill']}** was already processed in claim **{k['seen_in_claim']}** as "
+                           f"'{k['seen_as']}' (decision: {k['status']}). It will NOT be read again and no AI calls "
+                           "will be made for it; it will be flagged as a duplicate (3.4).")
     with st.form("claim"):
         c1, c2, c3 = st.columns(3)
         employee_id = c1.text_input("Employee ID", "E101")
@@ -72,8 +89,6 @@ def submit_page() -> None:
         approvals = c1.multiselect("Prior approvals held", ["manager", "dept_head", "finance_head", "cfo"])
         documents = c2.multiselect("Extra documents attached", ["prescription", "boarding_pass", "insurer_letter"])
         claimed = c3.number_input("Claimed amount (₹, 0 = total of bills)", min_value=0.0, step=100.0)
-        files = st.file_uploader("Bills (JPG, PNG, WEBP, PDF)", type=["jpg", "jpeg", "png", "webp", "pdf"],
-                                 accept_multiple_files=True)
         go = st.form_submit_button("Run audit", type="primary", width="stretch")
 
     if go:
