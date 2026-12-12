@@ -1,0 +1,10 @@
+[server]
+port = 8501
+headless = true
+maxUploadSize = 20          # MB per file
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+primaryColor = "#C8102E"

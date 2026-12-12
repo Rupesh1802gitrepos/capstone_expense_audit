@@ -12,3 +12,4 @@ faiss_index/
 .env.*
 !.env.example
 
+reports/

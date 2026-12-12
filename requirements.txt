@@ -1,5 +1,6 @@
 # Core
 langgraph>=1.0
+langgraph-checkpoint-sqlite>=3.0   # saves paused claims (human review) to data/checkpoints.db
 langchain-core>=1.0
 pydantic>=2.7
 python-dotenv>=1.0
@@ -12,6 +13,14 @@ langchain-anthropic>=1.0
 # PDF -> image
 pymupdf>=1.24
 pillow>=10.0
+
+# Policy RAG: FAISS vector store saved to faiss_index/ + local embeddings (no API key)
+faiss-cpu>=1.9
+langchain-community>=0.4
+fastembed>=0.7
+
+# UI
+streamlit>=1.40
 
 # Tests
 pytest>=8.0

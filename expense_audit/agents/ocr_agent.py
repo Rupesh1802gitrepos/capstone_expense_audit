@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import logging
 import time
-import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -20,6 +19,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
 from expense_audit.config import get_settings
+from expense_audit.llm import structured as structured_output
 from expense_audit.schemas.receipt import ReceiptExtraction
 from expense_audit.state import ClaimState, Flag
 from expense_audit.utils.documents import load_document
@@ -101,12 +101,8 @@ def extract_receipt(
         from expense_audit.llm import get_vision_llm
 
         llm = get_vision_llm()
-    with warnings.catch_warnings():
-        # Newer Claude models (Opus 5.5 / Sonnet 5.5) don't allow *forced* tool calls, so LangChain
-        # warns. Harmless here: the prompt tells the model to call the tool, and if it doesn't,
-        # our retry loop below asks again.
-        warnings.filterwarnings("ignore", message=".*forced tool calling.*")
-        structured = llm.with_structured_output(ReceiptExtraction, include_raw=True)
+    # retry loop below asks again if Claude doesn't call the tool (see llm.structured)
+    structured = structured_output(llm, ReceiptExtraction, include_raw=True)
 
     content: list[dict[str, Any]] = [
         {"type": "text", "text": f"Extract the bill data from this document ({len(pages)} page(s))."}

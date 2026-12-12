@@ -28,7 +28,7 @@ class ClaimState(TypedDict, total=False):
     claim_id: str
     employee_id: str
     employee_name: str
-    claim_form: dict[str, Any]      # purpose, trip dates, claimed amount, etc.
+    claim_form: dict[str, Any]      # see expense_audit/claim_form.py (grade, base city, trip dates, purpose ...)
     bills: list[BillInput]
 
     # ---- 1. OCR agent ----
@@ -37,6 +37,22 @@ class ClaimState(TypedDict, total=False):
 
     # ---- 2. Validation agent ----
     validations: list[dict[str, Any]]  # one per bill: {"bill", "checked", "tax_normalised", "maths", "gstin", "flags"}
+
+    # ---- 3a. Duplicate agent (runs in parallel with 3b) ----
+    duplicates: list[dict[str, Any]]   # one per bill: {"bill", "status", "matches"}
+
+    # ---- 3b. Policy agent ----
+    policy_results: list[dict[str, Any]]  # one per bill: category, limits, violations, clauses
+    policy_summary: dict[str, Any]        # claim level: compliant, claimed, reimbursable, assumptions
+
+    # ---- 4. Summary agent ----
+    claim_summary: dict[str, Any]         # ClaimSummary: summary_text, recommendation, risk_score, key_reasons
+
+    # ---- 5. Router -> auto_approve | human_review -> report ----
+    route: str                            # "auto_approve" | "human_review"
+    route_reasons: list[str]              # why it was (not) auto-approved
+    decision: dict[str, Any]              # status, amount, by, reviewer, comment, decided_at
+    report: dict[str, Any]                # final report (also saved to reports/<claim_id>.json)
 
     # ---- shared across agents ----
     flags: Annotated[list[Flag], operator.add]
