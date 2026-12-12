@@ -1,0 +1,9 @@
+filename,scenario,expected_agent_observation,test_label
+01_airtel_monthly_statement.png,Valid-style clean telecom statement,Expected: total 883.82; GST 134.82; all key fields present,clean
+02_jio_broadband_total_mismatch.png,Broadband bill with total mismatch,"Flag: printed total 1,078.82 does not equal 999.00 + 179.82 = 1,178.82",arithmetic_anomaly
+03_swiggy_food_invoice.png,Food delivery invoice,"Expected total 397.60; restaurant, order ID, date and GSTIN present",clean
+04_zomato_faded_missing_gstin.png,Faded food receipt; GSTIN absent,Flag: faded image; GSTIN missing (do not assume invalid without policy rule),quality_and_missing_field
+05_uber_trip_receipt.png,Travel ride receipt,"Expected total 630.00; trip ID, date, route and payment present",clean_tilted
+06_ola_receipt_edited_amount.png,Ride receipt with visibly inconsistent total,Flag: total charged 710.00 differs from calculated 210.00; potential manual alteration,tampering_or_arithmetic_anomaly
+07_hotel_invoice_duplicate_number.png,Hotel invoice with duplicate invoice number,Flag: invoice number duplicates sample 01; verify vendor-scoped duplicate logic,duplicate_identifier
+08_indian_oil_fuel_blurred.png,Blurred fuel receipt,"Expected total 2,316.00; test OCR confidence and image-quality fallback",low_quality

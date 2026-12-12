@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Expense Claim Agent Architecture</title>
+<meta name="claude:search" content="A detailed architecture block diagram of an agentic expense-claim validation system. It shows each step from claim upload through OCR, validation, parallel audit with policy RAG, a router, human review and the memory layer, marking which steps are LLM API calls and which are plain Python or database work, with example JSON input and output for every step. Styled like an engineering datasheet with a cobalt title strip.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: engineering datasheet for a capstone presentation, exact and calm
+   IDEA: a system spec sheet: one overview schematic, then one panel per block with its I/O contract
+   PICTURE: the full pipeline schematic, colour-coded by what executes each block (LLM API, Python, data, human)
+   COLOUR and TYPE: cobalt title strip, white panels, pale cobalt zones; Space Grotesk titles, Inter body, JetBrains Mono for JSON
+   LAYOUT: title strip, legend, overview schematic, vertical flow of step panels with labelled connectors, summary table */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f6fb,#0a0d18);--panel:light-dark(#fff,#121728);--ink:light-dark(#10131c,#e8ebf5);--mute:light-dark(#596075,#9aa3bd);
+--line:light-dark(#d6dbea,#2a3150);--zone:light-dark(#eef2ff,#141c36);
+--llm:#1240e0;--llmS:light-dark(#e3e9ff,#1a2556);--llmT:light-dark(#1240e0,#8fa8ff);
+--py:light-dark(#3b4252,#b7bfd3);--pyS:light-dark(#eceef3,#1e2333);
+--db:light-dark(#0b7480,#4cc3cf);--dbS:light-dark(#e0f4f5,#0f2b30);
+--hu:light-dark(#c8371e,#ff8a73);--huS:light-dark(#fde9e4,#3a1812);
+--code:light-dark(#f7f8fc,#0d1120)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;margin:0;line-height:1.1;text-wrap:balance}
+.strip{background:#1240e0;color:#fff;padding:clamp(24px,3.5vw,44px) max(5vw,16px)}
+.strip h1{font-size:clamp(30px,4.4vw,48px);font-weight:700;max-width:22ch}
+.strip p{margin:10px 0 0;max-width:68ch;color:#dfe6ff}
+.band{padding:clamp(22px,3vw,44px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h2{font-size:26px;margin-bottom:6px}
+.lead{color:var(--mute);margin:0 0 18px;max-width:75ch}
+.legend{display:flex;flex-wrap:wrap;gap:10px 18px;font-size:14px;margin-top:18px}
+.legend span{display:inline-flex;align-items:center;gap:8px;color:#fff}
+.sw{width:16px;height:16px;border-radius:4px;border:2px solid #fff}
+.sw.llm{background:#1240e0;box-shadow:0 0 0 2px #fff inset}.sw.py{background:#eceef3}.sw.db{background:#0b7480}.sw.hu{background:#c8371e}
+.fig{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.fig svg{display:block;width:100%;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:10px}
+.nav{display:flex;gap:8px;overflow-x:auto;padding:10px max(5vw,16px);background:var(--panel);border-bottom:1px solid var(--line);font-size:14px}
+.nav a{flex:none;color:var(--ink);text-decoration:none;padding:6px 10px;border-radius:6px;background:var(--zone)}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:5}}
+html{scroll-padding-top:72px}
+/* step panels */
+.step{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--py);border-radius:10px;padding:18px 20px;break-inside:avoid}
+.step.llm{border-left-color:var(--llm)}.step.db{border-left-color:var(--db)}.step.hu{border-left-color:var(--hu)}
+.sh{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 12px}
+.sh h3{font-size:21px}
+.num{font:600 14px "Space Grotesk";background:var(--ink);color:var(--bg);border-radius:5px;padding:2px 8px}
+.tag{font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.t-llm{background:var(--llm);color:#fff}.t-py{background:var(--pyS);color:var(--py)}.t-db{background:var(--dbS);color:var(--db)}.t-hu{background:var(--huS);color:var(--hu)}.t-rag{background:var(--llmS);color:var(--llmT)}
+.runs{margin:10px 0 0;font-size:15px}
+.runs b{font-weight:600}
+.io{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:14px}
+.io h4{margin:0 0 6px;font:600 13px Inter;color:var(--mute)}
+pre{margin:0;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px;font:12.5px/1.5 "JetBrains Mono",ui-monospace,monospace;overflow-x:auto;white-space:pre}
+ul.how{margin:12px 0 0;padding-left:20px;font-size:15px}ul.how li{margin:3px 0}
+.conn{display:flex;flex-direction:column;align-items:center;padding:6px 0;color:var(--mute);font-size:14px;text-align:center}
+.conn i{display:block;width:2px;height:22px;background:var(--mute)}
+.conn i.ar{height:14px;width:0;background:none;border-left:7px solid transparent;border-right:7px solid transparent;border-top:9px solid var(--mute)}
+.conn b{color:var(--ink);font-weight:600}
+.zone{border:2px dashed var(--llm);border-radius:14px;padding:16px;background:var(--zone)}
+.zl{font:600 15px "Space Grotesk";color:var(--llmT);margin:0 0 12px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.two .io{grid-template-columns:minmax(0,1fr)}
+.zone.rt{border-color:var(--hu);background:transparent}.zone.rt .zl{color:var(--hu)}
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px;font-size:13px}
+.chain span{padding:5px 9px;border-radius:6px;font-weight:500}
+.chain em{font-style:normal;color:var(--mute)}
+.mem{background:var(--dbS);border:2px solid var(--db);border-radius:12px;padding:18px 20px}
+.mem h3{font-size:21px;color:var(--db)}
+.mg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px;font-size:14.5px}
+.mg div{background:var(--panel);border-radius:8px;padding:10px 12px;border:1px solid var(--line)}
+.mg b{display:block;font-family:"Space Grotesk";font-size:15px}
+table{width:100%;border-collapse:collapse;background:var(--panel);font-size:15px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;background:var(--zone)}
+td.n{text-align:right;white-space:nowrap}
+.note{font-size:13.5px;color:var(--mute);margin-top:10px}
+@media(max-width:760px){.io,.two,.mg{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+@media print{.nav{display:none}body{background:#fff}.step,.zone,.mem,figure{break-inside:avoid}pre{white-space:pre-wrap}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="strip"><div class="wrap">
+<h1>Expense claim validation: agent architecture</h1>
+<p>Every block shows what actually runs it (an LLM call over an API, plain Python, a database, or a person) and the exact data it takes in and hands on. One worked claim, CLM-2026-0142 (a 2-night hotel bill), flows through the whole page.</p>
+<div class="legend">
+<span><i class="sw llm"></i>LLM call via API</span>
+<span><i class="sw py"></i>Plain Python / tool (no LLM)</span>
+<span><i class="sw db"></i>Database / vector store</span>
+<span><i class="sw hu"></i>Human in the loop</span>
+</div>
+</div></header>
+
+<nav class="nav" aria-label="Sections">
+<a href="#overview">Overview</a><a href="#s0">Upload</a><a href="#s1">1 OCR</a><a href="#s2">2 Validation</a><a href="#s3">3 Audit (parallel + RAG)</a><a href="#s4">Router</a><a href="#s5">Decision</a><a href="#mem">Memory</a><a href="#calls">LLM call count</a>
+</nav>
+
+<section class="band" id="overview"><div class="wrap">
+<h2>Overview: one claim, five flow types</h2>
+<p class="lead">Orchestrated as a LangGraph state graph. Filled blue blocks are the only places an LLM is called; everything else is deterministic code you can unit-test.</p>
+<figure class="fig">
+<svg viewBox="0 0 1260 360" role="img" aria-label="Pipeline: upload, OCR (LLM), validation (Python), parallel duplicate check and policy RAG check, summary (LLM), router, auto-approve or human review, report, all checkpointed into a memory layer.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-family="Space Grotesk, Inter, sans-serif" font-size="13" text-anchor="middle">
+<!-- flow-type brackets -->
+<g fill="none" stroke="currentColor" stroke-opacity=".45"><path d="M20 52V44H440V52"/><path d="M470 52V44H630V52"/><path d="M655 52V44H785V52"/><path d="M810 52V44H1100V52"/></g>
+<g fill="currentColor" font-weight="600"><text x="230" y="36">Sequential</text><text x="550" y="36">Parallel (fan-out) + RAG</text><text x="720" y="36">Fan-in</text><text x="955" y="36">Conditional router + human-in-loop</text></g>
+<!-- parallel zone -->
+<rect x="466" y="68" width="168" height="212" rx="10" fill="none" stroke="#1240e0" stroke-dasharray="6 5"/>
+<!-- nodes -->
+<g stroke="currentColor" stroke-opacity=".55" fill="none">
+<rect x="20" y="124" width="110" height="54" rx="8"/>
+<rect x="320" y="124" width="120" height="54" rx="8"/>
+<rect x="478" y="80" width="144" height="54" rx="8"/>
+<rect x="1150" y="124" width="95" height="54" rx="8"/>
+<rect x="990" y="80" width="120" height="54" rx="8"/>
+</g>
+<rect x="165" y="124" width="120" height="54" rx="8" fill="#1240e0"/>
+<rect x="478" y="178" width="144" height="54" rx="8" fill="#1240e0"/>
+<rect x="660" y="124" width="120" height="54" rx="8" fill="#1240e0"/>
+<path d="M875 116L940 151L875 186L810 151Z" fill="none" stroke="currentColor" stroke-opacity=".55"/>
+<rect x="990" y="168" width="120" height="54" rx="8" fill="none" stroke="#c8371e" stroke-width="2"/>
+<!-- DB pills -->
+<rect x="503" y="140" width="94" height="22" rx="11" fill="#0b7480"/>
+<rect x="503" y="250" width="94" height="22" rx="11" fill="#0b7480"/>
+<rect x="320" y="198" width="120" height="22" rx="11" fill="#0b7480"/>
+<g fill="#fff" font-size="11.5"><text x="550" y="155">SQLite claims</text><text x="550" y="265">Chroma vectors</text><text x="380" y="213">GSTIN registry</text></g>
+<!-- labels -->
+<g fill="currentColor"><text x="75" y="148" font-weight="600">Claim upload</text><text x="75" y="165" font-size="11.5" opacity=".7">Streamlit</text>
+<text x="380" y="148" font-weight="600">2. Validation</text><text x="380" y="165" font-size="11.5" opacity=".7">Python rules</text>
+<text x="550" y="104" font-weight="600">3a. Duplicate</text><text x="550" y="121" font-size="11.5" opacity=".7">Python + SQL</text>
+<text x="875" y="148" font-weight="600">Router</text><text x="875" y="165" font-size="11.5" opacity=".7">Python if/else</text>
+<text x="1050" y="104" font-weight="600">Auto-approve</text><text x="1050" y="121" font-size="11.5" opacity=".7">Python</text>
+<text x="1197" y="148" font-weight="600">Report</text><text x="1197" y="165" font-size="11.5" opacity=".7">+ notify</text></g>
+<g fill="#fff"><text x="225" y="148" font-weight="600">1. OCR agent</text><text x="225" y="165" font-size="11.5">Vision LLM API</text>
+<text x="550" y="202" font-weight="600">3b. Policy RAG</text><text x="550" y="219" font-size="11.5">Embed + LLM API</text>
+<text x="720" y="148" font-weight="600">3c. Summary</text><text x="720" y="165" font-size="11.5">LLM API</text></g>
+<text x="1050" y="192" font-weight="600" fill="#c8371e">Human review</text><text x="1050" y="209" font-size="11.5" fill="#c8371e">interrupt()</text>
+<!-- edges -->
+<g fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#a)">
+<path d="M130 151H163"/><path d="M285 151H318"/>
+<path d="M440 151H455V107H476"/><path d="M455 151V205H476"/>
+<path d="M622 107H640V151H658"/><path d="M622 205H640V151"/>
+<path d="M780 151H808"/>
+<path d="M875 116V107H988"/><path d="M875 186V195H988"/>
+<path d="M1110 107H1128V151H1148"/><path d="M1110 195H1128V151"/>
+</g>
+<g fill="currentColor" font-size="11.5" opacity=".75"><text x="146" y="143">claim</text><text x="302" y="143">bill JSON</text><text x="930" y="100">clean</text><text x="935" y="216">flag / low conf.</text></g>
+<!-- memory -->
+<rect x="20" y="300" width="1225" height="44" rx="10" fill="#0b7480" fill-opacity=".14" stroke="#0b7480" stroke-width="1.6"/>
+<text x="632" y="327" font-weight="600" fill="currentColor">Memory layer: LangGraph checkpointer (state after every node) · claims table · reviewer feedback · Chroma</text>
+<g stroke="#0b7480" stroke-dasharray="4 4" stroke-width="1.4"><path d="M225 178V300"/><path d="M380 220V300"/><path d="M550 272V300"/><path d="M720 178V300"/><path d="M1050 222V300"/><path d="M1197 178V300"/></g>
+</g>
+</svg>
+<figcaption>Blue fill = LLM API call. Dashed blue box = the two audit checks run in the same step, in parallel. Dashed teal lines = state saved to memory after each node, so a paused claim (human review) can resume later.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Block by block: what runs, what goes in, what comes out</h2>
+<p class="lead">The JSON below is the real shape each block reads from and writes to the shared graph state (<code>ClaimState</code>). Values follow the same example claim.</p>
+
+<article class="step" id="s0">
+<div class="sh"><span class="num">0</span><h3>Claim upload</h3><span class="tag t-py">Streamlit UI · Python</span></div>
+<p class="runs"><b>Runs on:</b> Streamlit form + file uploader. No LLM. Creates a <code>claim_id</code> and starts the graph run with <code>thread_id = claim_id</code>.</p>
+<div class="io"><div><h4>Input (employee fills)</h4><pre>Form fields: employee, category, amount, trip dates
+Files: bill_01.jpg (photo / PDF of the bill)</pre></div>
+<div><h4>Output → state.claim</h4><pre>{
+  "claim_id": "CLM-2026-0142",
+  "employee_id": "EMP-1043",
+  "grade": "L2",
+  "category": "travel_hotel",
+  "city_tier": 2,
+  "claimed_amount": 5250.00,
+  "trip": {"from": "2026-11-18", "to": "2026-11-20"},
+  "bill_files": ["uploads/CLM-2026-0142/bill_01.jpg"]
+}</pre></div></div>
+</article>
+
+<div class="conn"><i></i><span><b>Sequential</b> · claim + bill image passed in state</span><i></i><i class="ar"></i></div>
+
+<article class="step llm" id="s1">
+<div class="sh"><span class="num">1</span><h3>OCR agent</h3><span class="tag t-llm">LLM call · Vision API</span><span class="tag t-py">Pydantic validate + retry</span></div>
+<p class="runs"><b>Runs on:</b> one vision-LLM API call, e.g. Gemini Flash (google-genai SDK) or an OpenAI GPT-4o-mini-class vision model, with structured JSON output bound to a Pydantic <code>BillExtraction</code> schema. If Pydantic validation fails, the error text is sent back in a retry call (max 2 retries).</p>
+<div class="io"><div><h4>Input → API request</h4><pre>system: "Extract this Indian GST invoice. Return
+         JSON matching the schema. Give a 0–1
+         confidence per field. Do not guess."
+image:  bill_01.jpg (base64)
+schema: BillExtraction.model_json_schema()
+temperature: 0</pre></div>
+<div><h4>Output → state.bill</h4><pre>{
+  "vendor_name": "Hotel Sunrise Pvt Ltd",
+  "vendor_gstin": "27AABCS1234F1Z5",
+  "invoice_no": "HS/2526/0891",
+  "invoice_date": "2026-11-20",
+  "line_items": [{"desc": "Room, 2 nights",
+     "qty": 2, "rate": 2500.00, "amount": 5000.00}],
+  "subtotal": 5000.00,
+  "cgst": 125.00, "sgst": 125.00, "igst": 0.00,
+  "total": 5250.00, "currency": "INR",
+  "field_confidence": {"total": 0.97, "vendor_gstin": 0.88},
+  "overall_confidence": 0.93,
+  "ocr_attempts": 1
+}</pre></div></div>
+</article>
+
+<div class="conn"><i></i><span><b>Sequential</b> · structured bill JSON</span><i></i><i class="ar"></i></div>
+
+<article class="step" id="s2">
+<div class="sh"><span class="num">2</span><h3>Validation agent</h3><span class="tag t-py">Python rules · no LLM</span><span class="tag t-db">Tool: mock GSTIN registry</span></div>
+<p class="runs"><b>Runs on:</b> deterministic Python functions plus one tool call, <code>gstin_lookup(gstin)</code>, which reads a mock registry (JSON or SQLite table). Kept LLM-free on purpose: maths, dates and formats must be exact and explainable.</p>
+<div class="io"><div><h4>Input ← state.bill + state.claim</h4><pre>bill (from step 1) + claim (from step 0)
+
+Tool call:
+gstin_lookup({"gstin": "27AABCS1234F1Z5"})
+→ {"valid": true, "status": "Active",
+   "legal_name": "Hotel Sunrise Pvt Ltd",
+   "state_code": "27"}</pre></div>
+<div><h4>Output → state.validation</h4><pre>{
+  "checks": [
+    {"rule": "line_items_sum",   "status": "pass"},
+    {"rule": "gst_math",         "status": "pass",
+     "detail": "5000 × 5% = 250 = CGST 125 + SGST 125"},
+    {"rule": "gstin_format",     "status": "pass"},
+    {"rule": "gstin_registry",   "status": "pass"},
+    {"rule": "date_in_trip",     "status": "pass"},
+    {"rule": "claimed_eq_total", "status": "pass"}
+  ],
+  "validation_flags": []
+}</pre></div></div>
+<ul class="how"><li>Checks: line items add up, CGST+SGST (or IGST) match the rate, GSTIN regex + checksum, GSTIN active in registry, invoice date inside trip window, required form fields present, claimed amount equals bill total.</li></ul>
+</article>
+
+<div class="conn"><i></i><span><b>Parallel fan-out</b> · two edges leave Validation; both checks run in the same graph step</span><i></i><i class="ar"></i></div>
+
+<div class="zone" id="s3">
+<p class="zl">3. Audit agent · parallel branches, then fan-in to Summary</p>
+<div class="two">
+<article class="step db">
+<div class="sh"><span class="num">3a</span><h3>Duplicate check</h3><span class="tag t-py">Python · no LLM</span><span class="tag t-db">SQLite: past claims</span></div>
+<p class="runs"><b>Runs on:</b> SQL query on the claims table: exact match on <code>(vendor_gstin, invoice_no)</code>, plus a fuzzy match on same vendor, amount within ±2% and date within ±3 days. A perceptual hash of the bill image catches re-uploads.</p>
+<div class="io"><div><h4>Input ← state.bill, employee_id</h4><pre>SELECT claim_id, invoice_no, total, invoice_date
+FROM claims
+WHERE vendor_gstin = '27AABCS1234F1Z5'
+  AND employee_id  = 'EMP-1043';</pre></div>
+<div><h4>Output → state.duplicate</h4><pre>{
+  "is_duplicate": false,
+  "near_matches": [{"claim_id": "CLM-2026-0098",
+     "score": 0.42, "why": "same vendor, other date"}],
+  "dup_flags": []
+}</pre></div></div>
+</article>
+
+<article class="step llm">
+<div class="sh"><span class="num">3b</span><h3>Policy RAG check</h3><span class="tag t-rag">RAG</span><span class="tag t-llm">Embedding API + LLM call</span><span class="tag t-db">Chroma</span></div>
+<p class="runs"><b>Runs on:</b> LangChain retriever over Chroma, then one text-LLM call (Gemini Flash or GPT-4o-mini, JSON output) that judges the claim against only the retrieved clauses.</p>
+<div class="chain" aria-label="RAG steps">
+<span class="t-py">Build query (Python)</span><em>→</em><span class="t-llm">Embed query (API)</span><em>→</em><span class="t-db">Chroma top-k=4</span><em>→</em><span class="t-llm">LLM judge (API)</span>
+</div>
+<div class="io"><div><h4>Input ← state.claim + state.bill</h4><pre>query: "hotel stay, grade L2, tier-2 city,
+        ₹2,500 per night, 2 nights"
+
+retrieved (Chroma, with metadata):
+[{"clause": "4.2", "page": 7, "text":
+  "Hotel: L2 employees, Tier-2 cities,
+   max ₹2,000 per night excl. taxes..."},
+ {"clause": "4.5", "page": 8, "text": "..."}]</pre></div>
+<div><h4>Output → state.policy</h4><pre>{
+  "compliant": false,
+  "policy_flags": [{
+    "clause": "4.2", "page": 7,
+    "rule": "Hotel cap ₹2,000/night (L2, Tier-2)",
+    "observed": "₹2,500/night",
+    "excess_amount": 1000.00,
+    "severity": "high"}]
+}</pre></div></div>
+<ul class="how"><li><b>One-time ingestion (offline):</b> policy PDF → LangChain text splitter (≈500 tokens, keep clause no. + page as metadata) → embedding API → stored in Chroma. Free option: a local sentence-transformers model instead of an embedding API.</li></ul>
+</article>
+</div>
+
+<div class="conn"><i></i><span><b>Fan-in</b> · Summary waits for both branches</span><i></i><i class="ar"></i></div>
+
+<article class="step llm">
+<div class="sh"><span class="num">3c</span><h3>Audit summary</h3><span class="tag t-llm">LLM call · text API</span></div>
+<p class="runs"><b>Runs on:</b> one text-LLM call (same model as 3b). It only writes the explanation; it does not decide. Citations must come from <code>policy_flags</code>, so it cannot invent clauses.</p>
+<div class="io"><div><h4>Input ← validation + duplicate + policy + bill confidence</h4><pre>{"validation_flags": [], "dup_flags": [],
+ "policy_flags": [{"clause": "4.2", ...}],
+ "overall_confidence": 0.93}
+prompt: "Write a 2–3 line reviewer summary.
+ Cite clause numbers only from policy_flags."</pre></div>
+<div><h4>Output → state.audit</h4><pre>{
+  "summary": "Bill is genuine; GST maths and GSTIN
+    check out. Room rate ₹2,500/night is above the
+    ₹2,000 cap for L2 (Clause 4.2), ₹1,000 extra
+    in total. No duplicates found.",
+  "citations": ["Policy §4.2, p.7"],
+  "all_flags": ["policy:4.2"]
+}</pre></div></div>
+</article>
+</div>
+
+<div class="conn"><i></i><span><b>Sequential</b> · audit result to router</span><i></i><i class="ar"></i></div>
+
+<article class="step" id="s4">
+<div class="sh"><span class="num">4</span><h3>Router</h3><span class="tag t-py">Python conditional edge · no LLM</span></div>
+<p class="runs"><b>Runs on:</b> a plain function used as a LangGraph conditional edge. Thresholds live in config so they can be tuned from reviewer feedback.</p>
+<div class="io"><div><h4>Input ← state</h4><pre>def route(state):
+    if state["audit"]["all_flags"]:
+        return "human_review"
+    if state["bill"]["overall_confidence"] &lt; 0.85:
+        return "human_review"
+    return "auto_approve"</pre></div>
+<div><h4>Output → next node</h4><pre>{
+  "route": "human_review",
+  "reasons": ["policy:4.2"]
+}</pre></div></div>
+</article>
+
+<div class="conn"><i></i><span><b>Router branches</b> · exactly one path runs</span><i></i><i class="ar"></i></div>
+
+<div class="zone rt" id="s5">
+<p class="zl">5. Decision · one of two branches</p>
+<div class="two">
+<article class="step">
+<div class="sh"><span class="num">5a</span><h3>Auto-approve</h3><span class="tag t-py">Python · no LLM</span></div>
+<p class="runs"><b>When:</b> no flags and confidence ≥ 0.85. Approves the full bill total.</p>
+<div class="io"><div><h4>Output → state.decision (for a clean claim)</h4><pre>{"decision": "approved",
+ "approved_amount": 5250.00,
+ "decided_by": "system"}</pre></div></div>
+</article>
+<article class="step hu">
+<div class="sh"><span class="num">5b</span><h3>Human review</h3><span class="tag t-hu">Human in the loop</span><span class="tag t-py">LangGraph interrupt()</span></div>
+<p class="runs"><b>When:</b> any flag or low confidence. The graph pauses and is checkpointed; the reviewer sees bill image, extracted fields, summary and cited clauses in Streamlit, then resumes it.</p>
+<div class="io"><div><h4>Output → state.decision (this claim)</h4><pre>{"decision": "edit",
+ "approved_amount": 4200.00,
+ "reviewer": "MGR-07",
+ "comment": "Approve at cap: 2 × 2000 + 5% GST"}</pre></div></div>
+</article>
+</div>
+<div class="conn"><i></i><span><b>Merge</b> · both branches end here</span><i></i><i class="ar"></i></div>
+<article class="step">
+<div class="sh"><span class="num">6</span><h3>Report and notify</h3><span class="tag t-py">Python · no LLM</span></div>
+<p class="runs"><b>Runs on:</b> Python writes the final claim record and a PDF/HTML report (bill fields, checks, flags, decision, reviewer comment) and shows a status message to the employee.</p>
+<div class="io"><div><h4>Output → final</h4><pre>{"claim_id": "CLM-2026-0142", "status": "partially_approved",
+ "claimed": 5250.00, "approved": 4200.00,
+ "report": "reports/CLM-2026-0142.pdf"}</pre></div></div>
+</article>
+</div>
+
+<div class="conn"><i></i><span><b>Persist</b> · every node writes here</span><i></i><i class="ar"></i></div>
+
+<section class="mem" id="mem">
+<h3>Memory layer</h3>
+<p class="runs" style="margin-top:6px">No LLM. Shared storage that every block reads or writes.</p>
+<div class="mg">
+<div><b>State checkpoints</b>LangGraph <code>SqliteSaver</code>, keyed by <code>thread_id = claim_id</code>. Lets a claim paused for human review resume later.</div>
+<div><b>Claims table</b>SQLite. Every final claim and bill fields. Read by the duplicate check (3a).</div>
+<div><b>Feedback table</b>Reviewer edits and reasons. Used to tune router thresholds and as few-shot examples for prompts.</div>
+<div><b>Policy vectors</b>Chroma collection of policy chunks with clause + page metadata. Read by 3b.</div>
+</div>
+</section>
+</div></section>
+
+<section class="band" id="calls" style="padding-top:0"><div class="wrap">
+<h2>Where the LLM is (and isn't) called</h2>
+<p class="lead">Per claim: 3 LLM calls plus 1 embedding call in the normal case. Everything that must be exact stays in Python.</p>
+<table class="stack">
+<thead><tr><th>Block</th><th>Executed by</th><th>API / library</th><th>LLM calls</th></tr></thead>
+<tbody>
+<tr><td>0 Claim upload</td><td>Python</td><td>Streamlit</td><td class="n">0</td></tr>
+<tr><td>1 OCR agent</td><td>LLM (vision)</td><td>Gemini / OpenAI vision API + Pydantic</td><td class="n">1 (+ up to 2 retries)</td></tr>
+<tr><td>2 Validation agent</td><td>Python + tool</td><td>Rules, GSTIN mock registry</td><td class="n">0</td></tr>
+<tr><td>3a Duplicate check</td><td>Python + DB</td><td>SQLite, image hash</td><td class="n">0</td></tr>
+<tr><td>3b Policy RAG check</td><td>Embedding + LLM (text)</td><td>Embedding API, Chroma, LangChain, Gemini / OpenAI</td><td class="n">1 + 1 embed</td></tr>
+<tr><td>3c Audit summary</td><td>LLM (text)</td><td>Gemini / OpenAI</td><td class="n">1</td></tr>
+<tr><td>4 Router</td><td>Python</td><td>LangGraph conditional edge</td><td class="n">0</td></tr>
+<tr><td>5a / 5b Decision</td><td>Python / human</td><td>LangGraph interrupt(), Streamlit</td><td class="n">0</td></tr>
+<tr><td>6 Report and notify</td><td>Python</td><td>Report template</td><td class="n">0</td></tr>
+<tr><td>Memory layer</td><td>DB</td><td>SqliteSaver, SQLite, Chroma</td><td class="n">0</td></tr>
+</tbody></table>
+<p class="note">Model names are examples; use whichever current Gemini or OpenAI model your API key gives you. All amounts and IDs on this page are sample data for the worked example.</p>
+</div></section>
+</body>
+</html>
