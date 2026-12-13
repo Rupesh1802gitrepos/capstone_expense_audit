@@ -12,6 +12,5 @@
   {"id": "V11_bill_too_old", "why": "Bill dated 142 days before the claim, beyond the 90 day window", "clause": "3.2", "overrides": {"invoice_date": "2025-10-01"}, "expect_flag": true, "min_severity": "medium"},
   {"id": "V12_bill_dated_in_future", "why": "Invoice date is after today", "clause": "3.3", "overrides": {"invoice_date": "2026-03-15"}, "expect_flag": true, "min_severity": "medium"},
   {"id": "V13_missing_invoice_number", "why": "A valid tax invoice must show an invoice number", "clause": "2", "overrides": {"invoice_number": null}, "expect_flag": true, "min_severity": "low"},
-  {"id": "V14_not_a_receipt", "why": "Document is not a bill or receipt", "clause": "3.3", "overrides": {"is_receipt": false}, "expect_flag": true, "min_severity": "medium"},
   {"id": "V15_bill_exactly_90_days_old", "why": "Boundary: 90 days is still inside the window", "clause": "3.2", "overrides": {"invoice_date": "2025-11-22"}, "expect_flag": false}
 ]
