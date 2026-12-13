@@ -397,9 +397,22 @@ def check_bill(d: dict[str, Any], form: ClaimForm, ledger: Ledger, bill: str | N
     elif category == "flight":
         bad_items = FLIGHT_BAD.search(_text(d))
         if bad_items:
-            sev = "medium" if form.has_approval("cfo") else "high"
-            r.add("Economy class only", "6.10", f"'{bad_items.group(0)}' found: upgrades, lounge and business "
-                  "class are not reimbursed without CFO approval before booking", sev)
+            if form.has_approval("cfo"):
+                r.add("Economy class only", "6.10", f"'{bad_items.group(0)}' found: upgrades, lounge and business "
+                      "class require CFO approval before booking (CFO approval recorded)", "medium")
+            else:
+                matched = _items_matching(d, FLIGHT_BAD)
+                amt = sum(a for _, a in matched)
+                is_premium_cabin = bool(re.search(r"\b(business|first)\s+class\b", bad_items.group(0), re.I))
+                if is_premium_cabin or amt <= 0:
+                    excl = max(total - excluded, 0.0)
+                    cap = 0.0
+                else:
+                    excl = amt
+                    excluded += amt
+                clause = "6.4" if is_premium_cabin and international else "6.10"
+                r.add("Economy class only", clause, f"'{bad_items.group(0)}' found: upgrades, lounge and business "
+                      "class are not reimbursed without CFO approval before booking", "high", excl)
         if "boarding_pass" not in form.documents:
             r.add("Boarding pass missing", "6.9", "Flights need the e-ticket and boarding pass", "low")
 
@@ -465,7 +478,13 @@ def check_bill(d: dict[str, Any], form: ClaimForm, ledger: Ledger, bill: str | N
 
     # ---- outstation travel approval (6.1)
     if category in ("flight", "hotel", "rail_bus") or (category in ("cab", "meals") and on_trip and not in_base_city):
-        if not form.has_approval("manager"):
+        if international:
+            missing = [a for a in ("dept_head", "finance_head") if not form.has_approval(a)]
+            if missing:
+                r.add("Prior international travel approval", "6.1",
+                      f"International travel needs Department Head and Finance Head approval before booking "
+                      f"(missing: {', '.join(missing)})", "medium")
+        elif not form.has_approval("manager"):
             r.add("Prior travel approval", "6.1", "Outstation travel needs the reporting manager's approval before "
                   "booking; none recorded in the claim form", "low")
 

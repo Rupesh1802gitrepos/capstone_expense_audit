@@ -77,16 +77,17 @@ def make_precheck_node(store: ClaimsStore | None = None) -> Callable[[ClaimState
         s = get_settings()
         bills = state.get("bills") or []
         if not s.skip_known_bills or not bills:
-            return {"skipped_bills": []}
+            return {"pending_bills": bills, "skipped_bills": []}
         new, skipped = find_known(bills, store or ClaimsStore(), state.get("claim_id"))
-        return {"bills": new, "skipped_bills": skipped,
+        return {"pending_bills": new, "skipped_bills": skipped,
                 "flags": [_flag(x, state.get("employee_id")) for x in skipped]}
 
     return precheck_node
 
 
 def route_after_precheck(state: ClaimState) -> str:
-    return "ocr" if state.get("bills") else "already_processed"
+    bills = state["pending_bills"] if "pending_bills" in state else (state.get("bills") or [])
+    return "ocr" if bills else "already_processed"
 
 
 def already_processed_node(state: ClaimState) -> dict[str, Any]:

@@ -76,16 +76,23 @@ def summary_box(state: dict[str, Any]) -> None:
 
 
 def bills_tab(state: dict[str, Any]) -> None:
+    bills_all = state.get("bills") or []
+    by_name = {b.get("filename") or (Path(b["path"]).name if b.get("path") else f"bill_{idx + 1}"): b
+               for idx, b in enumerate(bills_all)}
     for sk in state.get("skipped_bills") or []:
         st.warning(f"⏭️ {sk['bill']}: already processed in claim {sk['seen_in_claim']} as '{sk['seen_as']}' "
                    f"(decision: {sk['status']}); not read again, no AI calls.")
-    bills = state.get("bills") or []
+        img = bill_image(by_name[sk["bill"]]) if sk["bill"] in by_name else None
+        if img:
+            st.image(img, caption=sk["bill"], width=320)
+    pending = state["pending_bills"] if "pending_bills" in state else bills_all
     for i, rec in enumerate(state.get("receipts") or []):
         d = rec.get("data") or {}
         with st.expander(f"🧾 {rec.get('bill')} — {d.get('vendor_name') or 'not read'} — {money(d.get('total_amount'))}",
                          expanded=i == 0):
             left, right = st.columns([2, 3])
-            img = bill_image(bills[i]) if i < len(bills) else None
+            bill_src = by_name.get(rec.get("bill")) or (pending[i] if i < len(pending) else None)
+            img = bill_image(bill_src) if bill_src else None
             if img:
                 left.image(img, width="stretch")
             if not rec.get("ok"):

@@ -119,7 +119,7 @@ def compare(cur: dict[str, Any], other: dict[str, Any], claim_id: Optional[str],
 def _bill_rows(state: ClaimState) -> list[dict[str, Any]]:
     """One store row per readable bill, with fingerprints."""
     form = parse_claim_form(state.get("claim_form"), state.get("employee_name"))
-    bills = state.get("bills") or []
+    bills = state["pending_bills"] if "pending_bills" in state else (state.get("bills") or [])
     rows = []
     for i, rec in enumerate(state.get("receipts") or []):
         d = rec.get("data") or {}
@@ -132,9 +132,10 @@ def _bill_rows(state: ClaimState) -> list[dict[str, Any]]:
             raw = None
         fname = src.get("filename") or (str(src.get("path")) if src.get("path") else name)
         cat = classify(d, form, name)[0] if d else None
+        is_valid_receipt = bool(rec.get("ok") and d and d.get("is_receipt", True))
         rows.append({
             "claim_id": state.get("claim_id"), "employee_id": state.get("employee_id"),
-            "employee_name": state.get("employee_name"), "bill": name, "ok": bool(rec.get("ok") and d),
+            "employee_name": state.get("employee_name"), "bill": name, "ok": is_valid_receipt,
             "vendor_name": d.get("vendor_name"), "vendor_gstin": d.get("vendor_gstin"),
             "vendor_key": vendor_key(d.get("vendor_name"), d.get("vendor_gstin")),
             "invoice_number": d.get("invoice_number"), "invoice_key": invoice_key(d.get("invoice_number")),
@@ -171,7 +172,7 @@ def make_duplicate_node(store: ClaimsStore | None = None, save: Optional[bool] =
                 flags.append(Flag(source="duplicate", severity=x["severity"], bill=row["bill"],
                                   message=f"[3.4] {x['message']}"))
             seen.append(row)
-            if do_save and claim_id:
+            if do_save and claim_id and row["ok"]:
                 db.save_bill(row)
         return {"duplicates": results, "flags": flags}
 

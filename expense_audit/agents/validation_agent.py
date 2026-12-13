@@ -176,13 +176,31 @@ def check_gst(d: dict[str, Any], tax: dict[str, Any], s: Settings,
 
 
 # ---------------------------------------------------------------- 3. date
-def check_date(d: dict[str, Any], today: date, max_age_days: int) -> list[tuple[str, str]]:
+def _is_travel_bill(d: dict[str, Any]) -> bool:
+    cat = str(d.get("expense_category") or "").lower()
+    if cat in ("travel", "lodging", "meals"):
+        return True
+    if cat == "communication":
+        return False
+    # Check medical keywords so a medical bill submitted alongside a trip still uses bill_date (clause 5.2).
+    text = f"{d.get('vendor_name') or ''} {' '.join(str(i.get('description') or '') for i in d.get('line_items') or [])}".lower()
+    return not any(w in text for w in ("pharmacy", "chemist", "medical", "hospital", "clinic", "lab", "doctor"))
+
+
+def check_date(d: dict[str, Any], today: date, max_age_days: int,
+               trip_end: Optional[date] = None) -> list[tuple[str, str]]:
     raw = d.get("invoice_date")
     if not raw:
         return []  # reported by required-fields check
     bill_date = raw if isinstance(raw, date) else date.fromisoformat(str(raw))
     if bill_date > today:
         return [("high", f"Bill date {bill_date} is in the future (claim date {today})")]
+    # Clauses 3.2 & 6.2: for travel, the 90-day claim window runs from the trip end date.
+    if trip_end and trip_end >= bill_date and _is_travel_bill(d):
+        age = (today - trip_end).days
+        if age > max_age_days:
+            return [("medium", f"Trip ended {age} days ago ({trip_end}); claim window is {max_age_days} days")]
+        return []
     age = (today - bill_date).days
     if age > max_age_days:
         return [("medium", f"Bill is {age} days old ({bill_date}); limit is {max_age_days} days")]
@@ -201,7 +219,8 @@ def check_required(d: dict[str, Any]) -> list[tuple[str, str]]:
 
 # ---------------------------------------------------------------- one bill
 def validate_receipt(receipt: dict[str, Any], today: date, s: Settings | None = None,
-                     lookup: GstinLookup = lookup_gstin) -> dict[str, Any]:
+                     lookup: GstinLookup = lookup_gstin,
+                     trip_end: Optional[date] = None) -> dict[str, Any]:
     """Validate one OCR receipt dict (as stored in state["receipts"])."""
     s = s or get_settings()
     bill = receipt.get("bill")
@@ -227,7 +246,7 @@ def validate_receipt(receipt: dict[str, Any], today: date, s: Settings | None = 
     else:
         issues.append(("low", f"Bill currency is {d.get('currency')}; GST checks skipped"))
 
-    issues += check_date(d, today, s.max_bill_age_days)
+    issues += check_date(d, today, s.max_bill_age_days, trip_end=trip_end)
     issues += check_required(d)
 
     out["checked"] = True
@@ -245,6 +264,16 @@ def _claim_date(state: ClaimState, today: Optional[date]) -> date:
     return date.today()
 
 
+def _trip_end(state: ClaimState) -> Optional[date]:
+    te = (state.get("claim_form") or {}).get("trip_end")
+    if not te:
+        return None
+    try:
+        return te if isinstance(te, date) else date.fromisoformat(str(te)[:10])
+    except ValueError:
+        return None
+
+
 def make_validation_node(today: Optional[date] = None,
                          lookup: GstinLookup = lookup_gstin) -> Callable[[ClaimState], dict[str, Any]]:
     """Build the node. `today` fixes the reference date (tests); else claim_form['claim_date'] or today."""
@@ -252,7 +281,8 @@ def make_validation_node(today: Optional[date] = None,
     def validation_node(state: ClaimState) -> dict[str, Any]:
         s = get_settings()
         ref = _claim_date(state, today)
-        results = [validate_receipt(r, ref, s, lookup) for r in state.get("receipts") or []]
+        trip_end = _trip_end(state)
+        results = [validate_receipt(r, ref, s, lookup, trip_end=trip_end) for r in state.get("receipts") or []]
         flags = [f for r in results for f in r["flags"]]
         return {"validations": results, "flags": flags}
 

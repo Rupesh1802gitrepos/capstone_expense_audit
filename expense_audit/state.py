@@ -32,6 +32,7 @@ class ClaimState(TypedDict, total=False):
     bills: list[BillInput]
 
     # ---- 0. Precheck (file hash, no LLM) ----
+    pending_bills: list[BillInput]       # subset of bills that are new and need OCR / duplicate check
     skipped_bills: list[dict[str, Any]]  # bills already processed in an earlier claim: not sent to OCR / LLM
 
     # ---- 1. OCR agent ----

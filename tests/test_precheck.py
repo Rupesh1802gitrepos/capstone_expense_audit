@@ -34,6 +34,7 @@ def test_same_file_again_makes_no_llm_call(tmp_path):
     second, ocr2, g = run(store, tmp_path, "C2", [{**bill, "filename": "renamed.png"}], [], emp="E2")
     assert ocr2.calls == []                                   # no OCR call
     assert "receipts" not in second and "policy_results" not in second   # nothing else ran either
+    assert len(second["bills"]) == 1                          # original bills preserved for UI image rendering
     sk = second["skipped_bills"][0]
     assert sk["seen_in_claim"] == "C1" and sk["seen_as"] == "2.png" and sk["status"] == "no decision yet"
     msg = second["flags"][0]["message"]

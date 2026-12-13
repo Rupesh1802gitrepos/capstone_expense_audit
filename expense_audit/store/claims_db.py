@@ -68,6 +68,8 @@ class ClaimsStore:
         self._mem: Optional[sqlite3.Connection] = None
         with self._conn() as c:
             c.executescript(SCHEMA)
+            if str(self.path) != ":memory:":
+                c.execute("PRAGMA journal_mode=WAL")
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -94,6 +96,15 @@ class ClaimsStore:
         qs = ", ".join("?" for _ in vals)
         with self._conn() as c:
             c.execute(f"INSERT OR REPLACE INTO bills ({cols}) VALUES ({qs})", list(vals.values()))
+
+    def update_claim_reimbursable(self, claim_id: str, per_bill: dict[str, float]) -> None:
+        """Persist the final per-bill reimbursable amounts after policy + decision."""
+        if not claim_id:
+            return
+        with self._conn() as c:
+            for bill, amt in per_bill.items():
+                c.execute("UPDATE bills SET reimbursable = ? WHERE claim_id = ? AND bill = ?",
+                          (round(float(amt), 2), claim_id, bill))
 
     def save_decision(self, claim_id: str, employee_id: Optional[str], decision: dict[str, Any],
                       risk: Optional[int], report_json: str) -> None:

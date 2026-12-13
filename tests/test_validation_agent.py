@@ -225,3 +225,28 @@ def test_node_with_custom_gstin_api():
 
     out = make_validation_node(today=TODAY, lookup=fake_api)({"receipts": [bill()]})
     assert calls == [ACTIVE] and "SUSPENDED" in out["flags"][0]["message"]
+
+
+def test_travel_claim_window_uses_trip_end_date():
+    # Flight booked 110 days before claim_date, but trip ended 20 days before claim_date -> within 90d window (3.2, 6.2)
+    old_booking = bill(invoice_date="2025-11-02", expense_category="travel")
+    out_ok = make_validation_node(today=TODAY)({
+        "claim_form": {"trip_end": "2026-01-31"},
+        "receipts": [old_booking],
+    })
+    assert out_ok["flags"] == []
+
+    # Trip ended 100 days ago -> flagged
+    out_late = make_validation_node(today=TODAY)({
+        "claim_form": {"trip_end": "2025-11-12"},
+        "receipts": [old_booking],
+    })
+    assert any("Trip ended" in f["message"] for f in out_late["flags"])
+
+    # Medical bill still uses invoice_date (5.2), even if trip_end is recent
+    med = bill(vendor_name="Apollo Pharmacy", invoice_date="2025-11-02", expense_category="other")
+    out_med = make_validation_node(today=TODAY)({
+        "claim_form": {"trip_end": "2026-01-31"},
+        "receipts": [med],
+    })
+    assert any("days old" in f["message"] for f in out_med["flags"])
