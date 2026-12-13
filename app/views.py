@@ -124,8 +124,14 @@ def submit_page() -> None:
         st.subheader(f"Claim {cid}")
         d = state.get("decision")
         if d:
-            st.success(f"{STATUS_ICON.get(d['status'], '')} {d['status'].upper()} automatically for "
-                       f"{money(d['amount'])}. {d.get('comment') or ''}")
+            who = "automatically" if d.get("by") == "auto" else f"by reviewer {d.get('reviewer') or ''}".strip()
+            msg = f"{STATUS_ICON.get(d['status'], '')} {d['status'].upper()} {who} for {money(d['amount'])}. {d.get('comment') or ''}"
+            if d["status"] == "approved":
+                st.success(msg)
+            elif d["status"] in ("partially_approved", "escalated"):
+                st.warning(msg)
+            else:
+                st.error(msg)
         elif state.get("_interrupt"):
             st.warning("👤 Sent to a human reviewer. Open **Reviewer inbox** to decide.")
         metrics_row(state)
@@ -181,7 +187,8 @@ def reviewer_page() -> None:
         if decision != "approve" and not comment.strip():
             st.error("Give a reason with the clause number for partial approval or rejection (policy 10.4).")
             return
-        new = svc.resume(cid, {"decision": decision, "amount": amount, "comment": comment, "reviewer": reviewer})
+        new = svc.resume(cid, {"decision": decision, "amount": amount if decision == "approve_partial" else None,
+                               "comment": comment, "reviewer": reviewer})
         d = new.get("decision") or {}
         msg = f"{cid}: {STATUS_ICON.get(d.get('status'), '')} {d.get('status')} {money(d.get('amount'))}"
         for n in d.get("notes") or []:

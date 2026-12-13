@@ -79,7 +79,7 @@ def normalise_decision(raw: Any, state: ClaimState) -> dict[str, Any]:
     notes = []
     if status in ("rejected", "partially_approved") and not comment:
         notes.append("No reason given; policy 10.4 asks for the reason with the clause number")
-    if reviewer and state.get("employee_id") and reviewer == state.get("employee_id"):
+    if reviewer and state.get("employee_id") and reviewer.lower() == str(state["employee_id"]).strip().lower():
         notes.append("Reviewer cannot approve their own claim (11.2); escalated to the next level")
         status, amount = "escalated", 0.0
     return {"status": status, "amount": amount, "by": "human", "reviewer": reviewer, "comment": comment or None,
@@ -132,6 +132,29 @@ def build_report(state: ClaimState) -> dict[str, Any]:
             "notification": {"to": who, "message": msg}}
 
 
+def _per_bill_reimbursable(state: ClaimState) -> dict[str, float]:
+    """Final per-bill reimbursable amounts matching the claim's decision (for future cap checks)."""
+    pol = [r for r in state.get("policy_results") or [] if "category" in r and r.get("bill")]
+    if not pol:
+        return {}
+    d = state.get("decision") or {}
+    status = d.get("status")
+    if status in ("rejected", "escalated"):
+        return {r["bill"]: 0.0 for r in pol}
+    approved = float(d.get("amount") or 0.0)
+    pol_sum = sum(float(r.get("reimbursable") or 0.0) for r in pol)
+    if abs(approved - pol_sum) <= 0.01:
+        return {r["bill"]: round(float(r.get("reimbursable") or 0.0), 2) for r in pol}
+    weights = [float(r.get("reimbursable") or 0.0) for r in pol] if pol_sum > 0 else [
+        float(r.get("total") or 0.0) for r in pol
+    ]
+    w_sum = sum(weights)
+    if w_sum <= 0:
+        each = round(approved / len(pol), 2)
+        return {r["bill"]: each for r in pol}
+    return {r["bill"]: round(approved * w / w_sum, 2) for r, w in zip(pol, weights)}
+
+
 def make_report_node(store: ClaimsStore | None = None, reports_dir: str | Path | None = None
                      ) -> Callable[[ClaimState], dict[str, Any]]:
     def report_node(state: ClaimState) -> dict[str, Any]:
@@ -147,9 +170,14 @@ def make_report_node(store: ClaimsStore | None = None, reports_dir: str | Path |
         except OSError as e:
             log.warning("Could not write report: %s", e)
         try:
-            (store or ClaimsStore()).save_decision(state.get("claim_id") or "", state.get("employee_id"),
-                                                   report["decision"],
-                                                   (state.get("claim_summary") or {}).get("risk_score"), text)
+            db = store or ClaimsStore()
+            claim_id = state.get("claim_id") or ""
+            db.save_decision(claim_id, state.get("employee_id"),
+                             report["decision"],
+                             (state.get("claim_summary") or {}).get("risk_score"), text)
+            per_bill = _per_bill_reimbursable(state)
+            if per_bill and claim_id:
+                db.update_claim_reimbursable(claim_id, per_bill)
         except Exception as e:  # noqa: BLE001
             log.warning("Could not save decision: %s", e)
         log.info("NOTIFY %s: %s", report["notification"]["to"], report["notification"]["message"])  # email stub

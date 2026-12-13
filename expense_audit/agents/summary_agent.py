@@ -187,8 +187,9 @@ def make_summary_node(llm: BaseChatModel | None = None, use_llm: Optional[bool] 
                 flags.append(Flag(source="summary", severity="low", bill=None,
                                   message=f"LLM summary failed, template used: {str(e)[:150]}"))
         draft = draft or template_draft(state)
-        score, level = risk_score(state, s)
-        ok, _ = auto_approve_check(state, s)
+        merged_state = {**state, "flags": [*(state.get("flags") or []), *flags]}
+        score, level = risk_score(merged_state, s)
+        ok, _ = auto_approve_check(merged_state, s)
         summary = ClaimSummary(**draft.model_dump(), recommendation="approve" if ok else "human_review",
                                risk_score=score, risk_level=level, written_by=by)
         return {"claim_summary": summary.model_dump(), "flags": flags}

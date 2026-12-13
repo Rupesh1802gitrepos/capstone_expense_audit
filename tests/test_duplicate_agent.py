@@ -168,3 +168,11 @@ def test_store_category_total(store):
     assert store.category_total("E1", "internet_mobile", date(2026, 11, 1), date(2026, 11, 30)) == 900.0
     assert store.category_total("E1", "internet_mobile", date(2026, 11, 1), date(2026, 11, 30), "C1") == 0.0
     assert store.category_total(None, "internet_mobile", date(2026, 11, 1), date(2026, 11, 30)) == 0.0
+
+
+def test_failed_ocr_and_non_receipt_are_not_saved(store):
+    node = make_duplicate_node(store=store, save=True)
+    raw = receipt_png(SAREE)
+    run(node, "FAIL1", [raw], [{"bill": "bad.png", "ok": False, "data": None}])
+    run(node, "NONREC1", [raw], [{"bill": "selfie.png", "ok": True, "data": {"is_receipt": False}}])
+    assert store.count() == 0

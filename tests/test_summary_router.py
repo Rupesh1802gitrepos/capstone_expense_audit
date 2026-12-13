@@ -125,8 +125,37 @@ def test_normalise_decision():
     d = normalise_decision({"decision": "approve", "reviewer": "E1"}, st)
     assert d["status"] == "escalated" and "11.2" in d["notes"][0]
     assert normalise_decision("approve", clean_state())["amount"] == 900.0
+    assert normalise_decision({"decision": "approve", "reviewer": "e1"}, clean_state())["status"] == "escalated"
     with pytest.raises(ValueError):
         normalise_decision({"decision": "maybe"}, st)
+
+
+def test_summary_includes_own_fallback_flag_in_recommendation(monkeypatch):
+    monkeypatch.setenv("ROUTER_BLOCK_ON_LOW", "true")
+    out = make_summary_node(llm=FakeLLM(RuntimeError("overloaded")), use_llm=True)(clean_state())
+    assert out["claim_summary"]["recommendation"] == "human_review"
+    assert out["claim_summary"]["risk_score"] == 2
+
+
+def test_rejected_claim_records_zero_reimbursable_in_store(tmp_path):
+    from datetime import date
+
+    store = ClaimsStore(tmp_path / "claims.db")
+    telecom = {
+        "is_receipt": True, "document_status": "original", "vendor_name": "Airtel",
+        "vendor_address": "Bengaluru", "vendor_gstin": "27AAPFU0939F1ZV", "invoice_number": "AIR-1",
+        "invoice_date": "2026-11-05", "currency": "INR",
+        "line_items": [{"description": "Postpaid plan", "amount": 1800}],
+        "subtotal": 1800.0, "tax": {}, "total_amount": 1800.0, "expense_category": "communication",
+        "confidence": 0.95,
+    }
+    cfg = thread_config("TEL1")
+    g = graph(tmp_path, telecom, store)
+    g.invoke({"claim_id": "TEL1", "employee_id": "E1", "bills": [{"content": png("AIRTEL"), "filename": "a.png"}],
+              "claim_form": {"claim_date": "2026-12-01"}}, cfg)
+    g.invoke(Command(resume={"decision": "reject", "comment": "Personal line (3.1)", "reviewer": "M1"}), cfg)
+    # Rejected claim should not consume the employee's Nov 2026 telecom allowance
+    assert store.category_total("E1", "internet_mobile", date(2026, 11, 1), date(2026, 11, 30)) == 0.0
 
 
 # ---------------------------------------------------------------- whole graph with interrupt

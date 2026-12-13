@@ -99,3 +99,34 @@ def test_reviewer_and_history_pages_render(tmp_path):
     at = AppTest.from_function(history, default_timeout=60).run()
     assert not at.exception, at.exception
     assert at.title[0].value.startswith("📚")
+
+
+def test_reviewer_approve_uses_policy_amount_not_partial_input(tmp_path):
+    import os
+
+    import streamlit as st
+    from streamlit.testing.v1 import AppTest
+
+    st.cache_resource.clear()
+    # Over-limit meal: total 1300, policy reimbursable 1200 (Jaipur tier2 daily cap)
+    over_meal = {**CLEAN_MEAL, "vendor_address": "Jaipur 302001", "subtotal": 1300.0, "tax": {}, "total_amount": 1300.0}
+    svc = make_service(tmp_path, [over_meal], cp=Path(os.environ["CHECKPOINT_DB"]),
+                       db=Path(os.environ["CLAIMS_DB_PATH"]))
+    list(svc.submit({"claim_id": "R1", "employee_id": "E1",
+                     "claim_form": {"claim_date": "2026-12-01", "base_city": "Pune",
+                                    "trip_start": "2026-11-17", "trip_end": "2026-11-19", "approvals": ["manager"]},
+                     "bills": [{"content": png("MEAL"), "filename": "m.png"}]}))
+
+    def review():
+        from app.views import reviewer_page
+        reviewer_page()
+
+    at = AppTest.from_function(review, default_timeout=60).run()
+    assert not at.exception, at.exception
+    # Reviewer picks full 'approve' without touching the partial number input (or even if partial box changed)
+    at.number_input[0].set_value(500.0)
+    at.radio[0].set_value("approve")
+    at.button[0].click().run()
+    assert not at.exception, at.exception
+    dec = svc.decisions()[0]
+    assert dec["status"] == "approved" and dec["amount"] == 1200.0

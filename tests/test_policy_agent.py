@@ -343,3 +343,19 @@ def test_embeddings_failure_falls_back_to_hash(monkeypatch, tmp_path):
 ])
 def test_place_words_do_not_mislead(data, cat):
     assert classify(data, form())[0] == cat
+
+
+def test_business_class_flight_and_international_approvals():
+    biz = bill(vendor_name="IndiGo", expense_category="travel",
+               line_items=[{"description": "Business Class Mumbai-Delhi", "amount": 28000}],
+               subtotal=28000.0, tax={}, total_amount=28000.0)
+    r = check_bill(biz, form(approvals=["manager"], documents=["boarding_pass"]), Ledger())
+    assert r.reimbursable == 0.0
+    assert any(v.severity == "high" and v.clause == "6.10" for v in r.violations)
+
+    # International flight missing dept_head and finance_head approvals (6.1)
+    intl = bill(vendor_name="Air India", currency="USD", vendor_gstin=None, expense_category="travel",
+                line_items=[{"description": "Economy flight SFO-BLR", "amount": 1200}],
+                subtotal=1200.0, tax={}, total_amount=1200.0)
+    r_intl = check_bill(intl, form(approvals=["manager"], documents=["boarding_pass"]), Ledger())
+    assert any(v.clause == "6.1" and v.severity == "medium" and "dept_head" in v.reason for v in r_intl.violations)

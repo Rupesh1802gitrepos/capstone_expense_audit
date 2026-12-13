@@ -177,7 +177,7 @@ def make_ocr_node(llm: BaseChatModel | None = None) -> Callable[[ClaimState], di
 
     def ocr_node(state: ClaimState) -> dict[str, Any]:
         s = get_settings()
-        bills = state.get("bills") or []
+        bills = state["pending_bills"] if "pending_bills" in state else (state.get("bills") or [])
         if not bills:
             return {"receipts": [], "ocr_confidence": None,
                     "flags": [Flag(source="ocr", severity="high", bill=None, message="No bills uploaded")]}
