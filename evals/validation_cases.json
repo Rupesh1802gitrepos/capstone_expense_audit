@@ -1,0 +1,16 @@
+[
+  {"id": "V01_clean_bill", "why": "Valid invoice, active GSTIN, totals add up, date inside window", "clause": "10.2", "overrides": {}, "expect_flag": false},
+  {"id": "V02_total_within_tolerance", "why": "Rs 0.60 round-off is inside the Rs 1.00 tolerance", "clause": "10.2", "overrides": {"total_amount": 525.6}, "expect_flag": false},
+  {"id": "V03_total_over_tolerance", "why": "Bill total does not equal subtotal plus tax", "clause": "10.2", "overrides": {"total_amount": 527.5}, "expect_flag": true, "min_severity": "medium"},
+  {"id": "V04_total_mismatch_large", "why": "Total inflated by Rs 100", "clause": "10.2", "overrides": {"total_amount": 625.0}, "expect_flag": true, "min_severity": "medium"},
+  {"id": "V05_line_items_do_not_sum", "why": "Line items add up to 400 but subtotal says 500", "clause": "10.2", "overrides": {"line_items": [{"description": "Cab Mumbai", "quantity": 2, "unit_price": 200, "amount": 400}]}, "expect_flag": true, "min_severity": "medium"},
+  {"id": "V06_gstin_missing_large_bill", "why": "Rs 525 bill with no vendor GSTIN (required above Rs 200)", "clause": "9", "overrides": {"vendor_gstin": null}, "expect_flag": true, "min_severity": "medium"},
+  {"id": "V07_gstin_missing_small_bill", "why": "Rs 150 bill without GSTIN is below the Rs 200 threshold", "clause": "9", "overrides": {"vendor_gstin": null, "line_items": [{"description": "Tea and snacks", "quantity": 1, "unit_price": 150, "amount": 150}], "subtotal": 150.0, "tax": {"cgst": 0, "sgst": 0}, "total_amount": 150.0}, "expect_flag": false},
+  {"id": "V08_gstin_cancelled", "why": "Vendor GSTIN is cancelled in the registry", "clause": "10.2", "overrides": {"vendor_gstin": "07AAFCN8722Q1ZS"}, "expect_flag": true, "min_severity": "medium"},
+  {"id": "V09_gstin_not_in_registry", "why": "GSTIN not found in the registry", "clause": "10.2", "overrides": {"vendor_gstin": "29ABCDE1234F1Z5"}, "expect_flag": true, "min_severity": "medium"},
+  {"id": "V10_gstin_bad_checksum", "why": "GSTIN last character is wrong", "clause": "10.2", "overrides": {"vendor_gstin": "27AAPFU0939F1ZX"}, "expect_flag": true, "min_severity": "medium"},
+  {"id": "V11_bill_too_old", "why": "Bill dated 142 days before the claim, beyond the 90 day window", "clause": "3.2", "overrides": {"invoice_date": "2025-10-01"}, "expect_flag": true, "min_severity": "medium"},
+  {"id": "V12_bill_dated_in_future", "why": "Invoice date is after today", "clause": "3.3", "overrides": {"invoice_date": "2026-03-15"}, "expect_flag": true, "min_severity": "medium"},
+  {"id": "V13_missing_invoice_number", "why": "A valid tax invoice must show an invoice number", "clause": "2", "overrides": {"invoice_number": null}, "expect_flag": true, "min_severity": "low"},
+  {"id": "V15_bill_exactly_90_days_old", "why": "Boundary: 90 days is still inside the window", "clause": "3.2", "overrides": {"invoice_date": "2025-11-22"}, "expect_flag": false}
+]
