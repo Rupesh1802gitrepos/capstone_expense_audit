@@ -27,3 +27,8 @@ jobs:
 
       - name: OCR evaluation
         run: python evals/run_ocr_eval.py --min-accuracy 0.9
+      - name: Router evaluation
+        run: python evals/run_router_eval.py --min-accuracy 0.9
+
+      - name: Risk score evaluation
+        run: python evals/run_risk_eval.py --min-accuracy 0.9
