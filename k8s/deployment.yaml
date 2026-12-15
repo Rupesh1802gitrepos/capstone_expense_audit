@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: expense-audit
+  labels:
+    app: expense-audit
+spec:
+  # Must remain 1: SQLite (claims.db / checkpoints.db) and RWO storage do not support multi-pod writes
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: expense-audit
+  template:
+    metadata:
+      labels:
+        app: expense-audit
+    spec:
+      containers:
+        - name: expense-audit
+          image: expense-audit:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8501
+          envFrom:
+            - configMapRef:
+                name: expense-audit-config
+            - secretRef:
+                name: expense-audit-secrets
+          volumeMounts:
+            - name: storage
+              mountPath: /app/data
+              subPath: data
+            - name: storage
+              mountPath: /app/reports
+              subPath: reports
+            - name: storage
+              mountPath: /app/faiss_index
+              subPath: faiss_index
+          startupProbe:
+            httpGet:
+              path: /_stcore/health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /_stcore/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /_stcore/health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "2Gi"
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: expense-audit-pvc

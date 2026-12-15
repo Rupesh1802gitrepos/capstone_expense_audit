@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: expense-audit-config
+  labels:
+    app: expense-audit
+data:
+  LLM_PROVIDER: "gemini"
+  OCR_MODEL: ""
+  OCR_MAX_RETRIES: "3"
+  OCR_MIN_CONFIDENCE: "0.75"
+  OCR_MAX_PDF_PAGES: "5"
+
+  VALIDATION_AMOUNT_TOLERANCE: "1.0"
+  VALIDATION_MAX_BILL_AGE_DAYS: "90"
+  VALIDATION_GSTIN_REQUIRED_ABOVE: "200"
+
+  CLAIM_DEFAULT_GRADE: "L2"
+  CLAIM_DEFAULT_BASE_CITY: "Bengaluru"
+
+  CLAIMS_DB_PATH: "data/claims.db"
+  DUPLICATE_IMAGE_MAX_DISTANCE: "10"
+  DUPLICATE_SAVE: "true"
+  SKIP_KNOWN_BILLS: "true"
+
+  POLICY_PDF: "Expense_Reimbursement_Policy.pdf"
+  FAISS_INDEX_DIR: "faiss_index"
+  EMBEDDINGS_PROVIDER: "fastembed"
+  EMBEDDINGS_MODEL: ""
+  POLICY_USE_LLM: "true"
+  POLICY_MODEL: ""
+  POLICY_TOP_K: "6"
+
+  SUMMARY_USE_LLM: "true"
+  AUTO_APPROVE_LIMIT: "25000"
+  ROUTER_BLOCK_ON_LOW: "false"
+  CHECKPOINT_DB: "data/checkpoints.db"
+  REPORTS_DIR: "reports"
